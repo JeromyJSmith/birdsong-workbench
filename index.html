@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en" data-runtime="static">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Birdsong Workbench</title>
+<meta name="description" content="Explore audio and video through synchronized acoustic measurements and spatial feature maps.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#070d0b">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="science.css">
+<link rel="stylesheet" href="viewer.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#map">Skip to feature map</a>
+
+<header class="top">
+  <div class="brand">
+    <img src="favicon.svg" width="26" height="26" alt="">
+    <h1>Birdsong Workbench</h1>
+  </div>
+  <div class="actions">
+    <button id="btn-open-json" class="btn primary static-only" type="button">Open analysis JSON</button>
+    <button id="btn-open-media" class="btn secondary static-only" type="button">Open audio/video</button>
+    <input id="file-json" type="file" accept=".json,application/json" hidden tabindex="-1" aria-label="Choose an analysis JSON export from this computer">
+    <input id="file-media" type="file" accept="audio/*,video/*,.wav,.mp3,.m4a,.aac,.flac,.ogg,.opus,.mp4,.mov,.m4v,.webm,.mkv" hidden tabindex="-1" aria-label="Choose an audio or video file to play on this computer">
+    <button id="btn-upload" class="btn primary local-only" type="button">Upload audio or video</button>
+    <button id="btn-demo" class="btn secondary local-only" type="button">Analyze sample</button>
+    <button id="btn-record" class="btn secondary local-only" type="button" aria-describedby="rec-hint">Record clip</button>
+    <input id="file" class="local-only" type="file" accept="audio/*,video/*,.wav,.mp3,.m4a,.aac,.flac,.ogg,.opus,.mp4,.mov,.m4v,.webm,.mkv" hidden tabindex="-1" aria-label="Choose an audio or video file">
+  </div>
+  <p id="rec-hint" class="sr-only">Record clip asks the browser for microphone access only when pressed. It records one clip of up to 60 seconds, then analyzes that clip on this computer. It is not continuous monitoring and does not identify species.</p>
+</header>
+<p id="sv-banner" class="sv-banner static-only"><strong>Static viewer</strong> · analysis runs in local app. Files you open stay in this browser; nothing is uploaded.</p>
+
+<section id="rec" class="rec" role="group" aria-label="Microphone recording" hidden>
+  <p class="rec-line"><i id="rec-dot" class="rec-dot" aria-hidden="true"></i><strong id="rec-state">Waiting for microphone permission…</strong>
+    <span id="rec-time" class="mono rec-time" role="timer" aria-label="Recording time" hidden>0:00 / 1:00</span></p>
+  <p id="rec-device" class="mono rec-device" hidden></p>
+  <div class="rec-actions">
+    <button id="btn-rec-stop" class="btn small primary" type="button" disabled>Stop and analyze</button>
+    <button id="btn-rec-cancel" class="btn small" type="button">Cancel</button>
+  </div>
+  <p class="rec-note">One clip, 60 s at most, recorded in this browser and sent only to this local server for analysis. Not continuous monitoring and not species detection. Browsers and devices may apply gain, echo or noise processing, so levels are not calibrated sound pressure.</p>
+</section>
+
+<section class="bar" aria-label="Analysis settings and status">
+  <p id="sv-settings" class="mono sv-settings static-only"></p>
+  <form id="settings" class="settings local-only" autocomplete="off">
+    <label class="field"><span>Preset</span>
+      <select id="preset" name="preset">
+        <option value="birdsong">Birdsong</option>
+        <option value="general">General</option>
+      </select>
+    </label>
+    <label class="field"><span>Channel</span>
+      <select id="channel" name="channel">
+        <option value="mix">Mix</option>
+        <option value="left">Left</option>
+        <option value="right">Right</option>
+      </select>
+    </label>
+    <button id="btn-apply" class="btn small" type="submit" hidden>Re-analyze</button>
+  </form>
+  <div class="statusbox">
+    <div class="statusline">
+      <p id="status" class="status" role="status" aria-live="polite">Starting…</p>
+      <button id="btn-stop" class="btn small" type="button" hidden>Stop waiting</button>
+    </div>
+    <progress id="progress" class="idle" max="1" value="0" aria-label="Analysis progress"></progress>
+  </div>
+  <button id="btn-export" class="btn small" type="button" disabled>Export JSON</button>
+</section>
+
+<div id="error" class="error" role="alert" hidden>
+  <p id="error-text"></p>
+  <button id="btn-error-close" class="btn small" type="button">Dismiss</button>
+</div>
+<ul id="limits" class="limits" aria-label="Limits of this analysis" hidden></ul>
+
+<main id="main" class="workbench" aria-busy="false">
+  <div class="stage">
+    <section class="map" aria-labelledby="h-map">
+      <div class="panel-head">
+        <h2 id="h-map" class="label">Feature map</h2>
+        <div class="seg" role="group" aria-label="Choose view">
+          <button id="mode-tones" type="button" data-mode="tones" aria-pressed="true">Tone nodes</button>
+          <button id="mode-pca" type="button" data-mode="pca" aria-pressed="false">PCA</button>
+          <button id="mode-physical" type="button" data-mode="physical" aria-pressed="false">Physical</button>
+          <button id="mode-pitchpath" type="button" data-mode="pitchpath" aria-pressed="false">Pitch path</button>
+        </div>
+        <label class="field cam"><span>Angle</span>
+          <select id="camera" aria-label="Camera angle">
+            <option value="perspective">Perspective</option>
+            <option value="front">Front</option>
+            <option value="top">Top</option>
+            <option value="side">Side</option>
+            <option value="custom" hidden>Custom</option>
+          </select>
+        </label>
+        <button id="btn-reset" class="btn small" type="button">Reset view</button>
+      </div>
+      <div class="map-wrap">
+        <canvas id="map" tabindex="0" role="application" aria-roledescription="3D feature map" aria-label="3D feature map" aria-describedby="map-help"></canvas>
+        <p id="map-empty" class="empty">No analysis yet</p>
+      </div>
+      <p id="map-help" class="sr-only">Drag or use arrow keys to orbit, plus and minus or mouse wheel to zoom, left and right square brackets to step one analysis frame, zero or Home to reset the view. Clicking or tapping a point seeks playback to that frame; clicking a tone node seeks to its contributing frame nearest the current position.</p>
+      <p id="map-axes" class="axes-note"></p>
+      <p id="tone-info" class="axes-note tone-info" hidden></p>
+      <ul class="legend" aria-label="Map legend">
+        <li class="key"><span>F0 colour, 65 Hz–10 kHz (log)</span><canvas id="pitch-key" role="img" aria-label="Pitch colour scale: 65 hertz to 10 kilohertz, logarithmic; the same frequency always has the same colour"></canvas></li>
+        <li><i class="sw neutral"></i>no pitch / uncertain</li>
+        <li data-views="pca physical pitchpath"><i class="sw trail"></i>time order (played = brighter)</li>
+        <li data-views="tones" id="legend-size"></li>
+        <li><i class="sw active"></i><span id="legend-active">current frame</span></li>
+      </ul>
+    </section>
+
+    <aside class="rail" aria-label="Source and current values">
+      <section class="source" aria-labelledby="h-source">
+        <h2 id="h-source" class="label">Source</h2>
+        <div class="video">
+          <video id="video" playsinline preload="metadata" tabindex="-1" aria-label="Source video"></video>
+          <p id="video-ph" class="video-ph">No source</p>
+        </div>
+        <div class="transport">
+          <button id="btn-play" class="btn play" type="button" disabled>Play</button>
+          <output id="time-text" class="mono time" for="seek">0.00 / 0.00 s</output>
+          <input id="seek" class="seek" type="range" min="0" max="1" step="any" value="0" disabled aria-label="Seek (source time, seconds)">
+        </div>
+        <div id="sv-media" class="sv-media static-only">
+          <p id="sv-media-note" class="sv-note" role="status"></p>
+          <label id="sv-timing-wrap" class="field sv-timing" hidden><span>Timing</span>
+            <select id="sv-timing" aria-label="Playback timing: original recording or decoded analysis audio" aria-describedby="sv-timing-note">
+              <option value="original">Original recording</option>
+              <option value="decoded">Decoded analysis audio</option>
+            </select>
+          </label>
+          <p id="sv-timing-note" class="sv-note" hidden></p>
+        </div>
+        <div class="sel-row" id="sel-row" hidden>
+          <span id="sel-text" class="mono"></span>
+          <button id="btn-play-sel" class="btn small" type="button">Play selection</button>
+          <button id="btn-clear-sel" class="btn small" type="button">Clear</button>
+        </div>
+      </section>
+
+      <section class="readout" aria-labelledby="h-now">
+        <h2 id="h-now" class="label"><i class="sw active"></i>Frame <span id="now-index" class="mono"></span></h2>
+        <dl id="readouts" class="readouts"></dl>
+      </section>
+    </aside>
+  </div>
+
+  <div class="lower">
+    <section class="timeline" aria-labelledby="h-time">
+      <div class="panel-head">
+        <h2 id="h-time" class="label">Timeline</h2>
+        <label class="check"><input id="show-f0" type="checkbox" checked> F0 trace</label>
+        <p id="probe" class="mono probe" aria-hidden="true">&nbsp;</p>
+      </div>
+      <div id="tl-stack" class="tl-stack" tabindex="0" role="slider" aria-label="Playhead position on the waveform and spectrogram, source time in seconds" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0" aria-valuetext="0 seconds">
+        <canvas id="wave" class="wave" aria-hidden="true"></canvas>
+        <canvas id="spec" class="spec" aria-hidden="true"></canvas>
+        <div id="selection" class="selection" hidden></div>
+        <div id="playhead" class="playhead" hidden></div>
+        <p id="tl-empty" class="empty">No analysis yet</p>
+      </div>
+      <p class="caption">Waveform: min/max envelope. Spectrogram: log-frequency dB. Amber bar = playhead. Click to seek, drag to select an interval. Event strip = RMS-threshold proposals, not verified syllables.</p>
+    </section>
+
+    <section class="dist" aria-labelledby="h-dist">
+      <div class="panel-head">
+        <h2 id="h-dist" class="label">Distributions</h2>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Distribution">
+        <button id="tab-pitch" role="tab" type="button" aria-selected="true" aria-controls="dist-panel" data-dist="pitch">Pitch</button>
+        <button id="tab-energy" role="tab" type="button" aria-selected="false" aria-controls="dist-panel" data-dist="energy" tabindex="-1">Frequency energy</button>
+        <button id="tab-interval" role="tab" type="button" aria-selected="false" aria-controls="dist-panel" data-dist="interval" tabindex="-1">Event interval</button>
+      </div>
+      <div id="dist-panel" role="tabpanel" aria-labelledby="tab-pitch" class="dist-panel">
+        <canvas id="hist" role="img" aria-label="Distribution chart"></canvas>
+      </div>
+      <p id="hist-desc" class="caption"></p>
+      <dl id="summary" class="summary"></dl>
+    </section>
+  </div>
+
+  <details id="details" class="details">
+    <summary><span id="details-title">Metadata, limits and notes</span></summary>
+    <div class="details-grid">
+      <section aria-labelledby="h-meta">
+        <h3 id="h-meta" class="label">Source and settings</h3>
+        <table class="kv" id="kv-source"><tbody></tbody></table>
+        <table class="kv" id="kv-config"><tbody></tbody></table>
+        <table class="kv" id="kv-projection"><tbody></tbody></table>
+      </section>
+      <section aria-labelledby="h-notes">
+        <h3 id="h-notes" class="label">Notes from the analysis</h3>
+        <ul id="notes" class="notes"></ul>
+        <h3 class="label">Measured summary</h3>
+        <table class="kv" id="kv-summary"><tbody></tbody></table>
+      </section>
+      <section aria-labelledby="h-events">
+        <h3 id="h-events" class="label">Event proposals</h3>
+        <p id="events-note" class="caption"></p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Event proposals table">
+          <table class="events" id="events-table">
+            <thead><tr><th scope="col">#</th><th scope="col">Start s</th><th scope="col">End s</th><th scope="col">Dur s</th><th scope="col">Peak Hz</th><th scope="col"><span class="sr-only">Select</span></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </details>
+</main>
+
+<noscript><p class="error-static">Birdsong Workbench needs JavaScript (ES modules) enabled.</p></noscript>
+</body>
+</html>

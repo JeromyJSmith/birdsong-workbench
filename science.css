@@ -1,0 +1,23 @@
+/* Birdsong Workbench science lab. Scoped to #science-lab / .science-*. */
+#science-lab { margin: 12px 0; border: 1px solid var(--line, #1c2d26); border-radius: 4px; background: var(--ink-0, #070d0b); min-width: 0; }
+#science-lab > summary { cursor: pointer; padding: 8px 12px; color: var(--muted, #8fa498); font-family: var(--font-mono, monospace); font-size: 12px; }
+#science-lab > summary:focus-visible, #science-lab :focus-visible { outline: 2px solid var(--amber, #f4b53f); outline-offset: 2px; }
+.science-body { padding: 0 12px 12px; min-width: 0; color: var(--text, #d8e3da); font-size: 13px; }
+.science-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line, #1c2d26); margin-bottom: 10px; }
+.science-tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted, #8fa498); padding: 6px 8px; font: inherit; cursor: pointer; }
+.science-tab[aria-selected="true"] { color: var(--text, #d8e3da); border-bottom-color: var(--lime-dim, #7da25a); }
+.science-panel { display: grid; gap: 8px; min-width: 0; }
+.science-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.science-field { color: var(--muted, #8fa498); font-family: var(--font-mono, monospace); font-size: 11px; }
+.science-num, .science-sel { background: var(--ink-2, #101c17); color: var(--text, #d8e3da); border: 1px solid var(--line-strong, #2b4338); border-radius: 3px; padding: 4px 6px; font-family: var(--font-mono, monospace); font-size: 12px; max-width: 100%; }
+.science-num { width: 8em; }
+.science-btn { background: var(--ink-2, #101c17); color: var(--text, #d8e3da); border: 1px solid var(--line-strong, #2b4338); border-radius: 3px; padding: 4px 8px; font: inherit; font-size: 12px; cursor: pointer; }
+.science-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.science-canvas { display: block; width: 100%; max-width: 100%; border: 1px solid var(--line, #1c2d26); border-radius: 3px; }
+.science-read { margin: 0; font-family: var(--font-mono, monospace); font-size: 12px; overflow-wrap: anywhere; }
+.science-note { margin: 0; color: var(--muted, #8fa498); font-size: 12px; overflow-wrap: anywhere; }
+.science-caveat { margin: 10px 0 0; color: var(--muted, #8fa498); font-size: 12px; border-top: 1px solid var(--line, #1c2d26); padding-top: 8px; }
+.science-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.science-list li { border-left: 2px solid var(--line-strong, #2b4338); padding-left: 8px; overflow-wrap: anywhere; }
+.science-list a { color: var(--lime, #d3ee86); }
+.science-tag { font-family: var(--font-mono, monospace); font-size: 11px; color: var(--mist, #a9c9d6); }

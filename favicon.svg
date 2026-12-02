@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Birdsong Workbench">
+  <rect width="64" height="64" rx="12" fill="#0b1411"/>
+  <path d="M8 20H56M8 32H56M8 44H56M20 8V56M32 8V56M44 8V56" stroke="#1f3329" stroke-width="1" fill="none"/>
+  <path d="M10 48C20 48 22 22 32 22S38 40 44 40 50 16 56 14" fill="none" stroke="#d3ee86" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="32" cy="22" r="4.5" fill="#f4b53f"/>
+</svg>
