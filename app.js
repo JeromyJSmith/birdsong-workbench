@@ -530,9 +530,9 @@ function rebuildMap() {
       labels[k] = { name: String(names[i] ?? `PC${i + 1}`), hi: isNum(ev[i]) ? `${(ev[i] * 100).toFixed(0)}%` : '' };
     });
     const pct = ev.map((v) => (isNum(v) ? (v * 100).toFixed(0) : '?')).join(' / ');
-    els.mapAxes.textContent = `PCA of standardized MFCC + spectral features, ${d.projection.fit_scope || 'this recording'} only; variance ${pct} %. Axes are statistical components (PC1–PC3), not named sound qualities. Positions are not comparable between recordings. Colour = F0 where voiced; size subtly follows how much voiced time the frame's pitch band holds.`;
+    els.mapAxes.textContent = `PCA of standardized MFCC + spectral features, ${d.projection.fit_scope || 'this recording'} only; variance ${pct} %. Axes are statistical components (PC1–PC3), not named sound qualities. Positions are not comparable between recordings. Colour = F0 where voiced; size subtly follows how much voiced time the frame's pitch band holds. While playing, a short comet (the last 0.6 s of the recording) traces the actual frames, coloured by pitch; the dim cloud is every frame.`;
     setMapEmpty(null);
-    map.setData({ ...common, points: d.fr.pca, labels, uniform: true });
+    map.setData({ ...common, points: d.fr.pca, labels, uniform: true, comet: true });
     aria = 'PCA';
   } else if (mode === 'physical') {
     const rd = rangeOf(d.fr.dominant_hz, true);

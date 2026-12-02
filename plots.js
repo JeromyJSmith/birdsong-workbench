@@ -4,6 +4,7 @@
 
 import {
   pitchColor, PITCH_MIN_HZ, PITCH_MAX_HZ, NEUTRAL_COLOR, pulseState, pulseRadius, advancePulseClock, anyPulse,
+  lastAtOrBefore,
 } from './tones.js';
 
 /* ------------------------------------------------------------------ helpers */
@@ -100,6 +101,56 @@ export const CAMERA_PRESETS = {
   side: { yaw: Math.PI / 2, pitch: 0 },
 };
 
+/* -------------------------------------------------------------------- comet */
+
+/** PCA comet: the tail covers this much *source* time behind the playhead (never frame counts, never wall time). */
+export const COMET_WINDOW_S = 0.6;
+/** Hard cap on drawn tail segments, however dense the analysis frames are. */
+export const COMET_MAX_SEGMENTS = 96;
+/** A forward jump larger than this between two clock updates is a seek, not playback: the tail restarts. */
+export const COMET_JUMP_S = 0.25;
+
+/** Median positive step of a sorted time axis (0 if none). */
+function medianStep(times) {
+  const d = [];
+  const n = times ? times.length : 0;
+  for (let i = 1; i < n; i++) if (isNum(times[i]) && isNum(times[i - 1]) && times[i] > times[i - 1]) d.push(times[i] - times[i - 1]);
+  if (!d.length) return 0;
+  d.sort((a, b) => a - b);
+  return d[d.length >> 1];
+}
+/** Largest step between neighbouring frames that is still one continuous stretch of analysis. */
+export const cometGapS = (times) => Math.max(0.1, 3 * medianStep(times));
+
+/**
+ * Frames of the comet at source time t: { head, idx } with idx = [head, head-1, …] (newest first, only real
+ * adjacent frames, none after t). The tail stops at the window edge (t - windowS), at floorT (where playback
+ * resumed or was last sought to), at a gap in the frames, and after maxSegments. Returns idx = [] when there is
+ * nothing to draw (no data, t beyond the last frame by more than a gap, non-finite input).
+ */
+export function cometTrail(times, t, { windowS = COMET_WINDOW_S, floorT = -Infinity, maxSegments = COMET_MAX_SEGMENTS, gapS = cometGapS(times) } = {}) {
+  const none = { head: -1, idx: [] };
+  if (!times || !times.length || !isNum(t)) return none;
+  const head = lastAtOrBefore(times, t);
+  if (head < 0 || !isNum(times[head]) || t - times[head] > gapS) return none;
+  const lo = Math.max(t - windowS, isNum(floorT) ? floorT : -Infinity);
+  const idx = [head];
+  for (let i = head - 1; i >= 0 && idx.length <= maxSegments; i--) {
+    const ti = times[i];
+    if (!isNum(ti) || ti < lo || ti > t) break;
+    if (!(times[i + 1] - ti <= gapS)) break;
+    idx.push(i);
+  }
+  return { head, idx };
+}
+
+/** Tail look at a given age (0 = head, 1 = window edge): opacity and line width fall off quickly and reach 0. */
+export function cometLook(age, windowS = COMET_WINDOW_S) {
+  const u = clamp(1 - age / windowS, 0, 1);
+  return { alpha: 0.95 * u * u, width: 0.4 + 3.4 * u * u };
+}
+
+
 /**
  * Perspective-projected scatter with trajectory, drag orbit, wheel/pinch zoom,
  * nearest-point picking and keyboard orbit. Canvas2D only.
@@ -129,6 +180,9 @@ export class FeatureMap {
     this.scales = null;      // per-point size multiplier (frame views)
     this.nodes = null;       // [{r, color, hits, label}] in tone-node mode (points are the nodes)
     this.trail = true;
+    this.comet = false;      // PCA: short fading pitch-coloured comet instead of the permanent path
+    this._cometGap = 0.1;
+    this._cometHead = -1;
     this.activeLabel = null;
     this.allHits = [];
     this.clock = { t: 0, floorT: 0, playing: false };
@@ -155,7 +209,7 @@ export class FeatureMap {
    */
   setData({
     points, voiced = null, times = null, labels = null, uniform = false,
-    colors = null, scales = null, nodes = null, trail = true, activeLabel = null, allHits = [],
+    colors = null, scales = null, nodes = null, trail = true, comet = false, activeLabel = null, allHits = [],
   }) {
     const n = points ? points.length : 0;
     this.n = n;
@@ -165,7 +219,12 @@ export class FeatureMap {
     this.colors = colors;
     this.scales = scales;
     this.nodes = nodes;
-    this.trail = !!trail && !nodes;
+    this.comet = !!comet && !nodes;
+    this.trail = !!trail && !nodes && !this.comet;
+    this._cometGap = cometGapS(times);
+    this._cometHead = -1;
+    // a new data set / mode never inherits tail history: the comet starts from the current time
+    if (this.comet) this.clock = { t: this.clock.t, floorT: this.clock.t, playing: this.clock.playing };
     this.activeLabel = activeLabel;
     this.allHits = allHits;
     this._pulsing = false;
@@ -243,8 +302,11 @@ export class FeatureMap {
    * the app's existing tick drives this, there is no timer or loop here.
    */
   setClock(t, playing) {
-    this.clock = advancePulseClock(this.clock, t, playing);
+    const was = this.clock.playing;
+    this.clock = advancePulseClock(this.clock, t, playing, this.comet ? COMET_JUMP_S : undefined);
     if (this.nodes && (this._pulsing || anyPulse(this.allHits, t, this.clock))) this.requestDraw();
+    // comet: redraw per clock tick only while playing (plus the one draw that clears the tail on pause/seek)
+    else if (this.comet && !this.reducedMotion && (this.clock.playing || was)) this.requestDraw();
   }
 
   zoomBy(factor) {
@@ -472,6 +534,13 @@ export class FeatureMap {
       }
       ctx.stroke();
     };
+    // comet: only the last COMET_WINDOW_S of *source* time, real adjacent frames, never a whole-recording path
+    let comet = null;
+    if (this.comet && this.clock.playing && !this.reducedMotion) {
+      const ct = cometTrail(this.times, this.clock.t, { floorT: this.clock.floorT, gapS: this._cometGap });
+      if (ct.head >= 0 && Number.isFinite(this.screen[ct.head * 4])) comet = ct;
+    }
+    this._cometHead = comet ? comet.head : -1;
     if (this.trail) {
       ctx.lineWidth = 1;
       ctx.strokeStyle = t.lime;
@@ -545,7 +614,7 @@ export class FeatureMap {
         const r = clamp(2.1 * k, 1.1, 4.6) * (voiced ? 1 : 0.7) * (this.scales ? this.scales[i] : 1);
         const fill = this.colors ? this.colors[i] : t.lime;
         if (fill !== lastFill) { ctx.fillStyle = fill; lastFill = fill; }
-        ctx.globalAlpha = (0.28 + 0.65 * depth) * (voiced ? 1 : 0.4);
+        ctx.globalAlpha = (0.28 + 0.65 * depth) * (voiced ? 1 : 0.4) * (this.comet ? 0.5 : 1);
         ctx.beginPath();
         ctx.arc(this.screen[i * 4], this.screen[i * 4 + 1], r, 0, Math.PI * 2);
         ctx.fill();
@@ -553,6 +622,42 @@ export class FeatureMap {
     }
     ctx.globalAlpha = 1;
     this._pulsing = pulsing;
+
+    if (comet) {
+      const ct = this.clock.t;
+      const col = (i) => (this.colors && this.colors[i]) || NEUTRAL_COLOR;
+      ctx.lineCap = 'round';
+      for (let k = comet.idx.length - 1; k >= 1; k--) { // oldest segment first, newest on top
+        const a = comet.idx[k], b2 = comet.idx[k - 1];
+        const xa = this.screen[a * 4], xb = this.screen[b2 * 4];
+        if (!Number.isFinite(xa) || !Number.isFinite(xb)) continue;
+        const look = cometLook(ct - (this.times[a] + this.times[b2]) / 2);
+        if (look.alpha <= 0.01) continue;
+        ctx.globalAlpha = look.alpha;
+        ctx.lineWidth = look.width;
+        ctx.strokeStyle = col(b2);
+        ctx.beginPath();
+        ctx.moveTo(xa, this.screen[a * 4 + 1]);
+        ctx.lineTo(xb, this.screen[b2 * 4 + 1]);
+        ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
+      const hx = this.screen[comet.head * 4], hy = this.screen[comet.head * 4 + 1];
+      ctx.fillStyle = col(comet.head);
+      ctx.globalAlpha = 0.22;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = t.text;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
 
     // start / end markers
     ctx.font = monoFont(t, 10.5);
@@ -563,12 +668,13 @@ export class FeatureMap {
     }
 
     // active frame: drop line to the floor + ring
-    const ai = this.active;
+    const ai = comet ? comet.head : this.active;
     if (ai >= 0 && Number.isFinite(this.screen[ai * 4])) {
+      const accent = this.comet ? ((this.colors && this.colors[ai]) || NEUTRAL_COLOR) : t.amber; // PCA: follows the frame's pitch
       const x = this.pts[ai * 3], y = this.pts[ai * 3 + 1], z = this.pts[ai * 3 + 2];
       P(x, -1, z, b);
       const sx = this.screen[ai * 4], sy = this.screen[ai * 4 + 1];
-      ctx.strokeStyle = t.amber;
+      ctx.strokeStyle = accent;
       ctx.lineWidth = 1;
       ctx.globalAlpha = 0.55;
       ctx.setLineDash([3, 3]);
@@ -578,12 +684,12 @@ export class FeatureMap {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
-      ctx.fillStyle = t.amber;
+      ctx.fillStyle = accent;
       ctx.beginPath();
       const nr = this.nodes ? this.nodes[ai].r : 0;
       ctx.arc(sx, sy, this.nodes ? 3 : 4.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = t.amber;
+      ctx.strokeStyle = accent;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(sx, sy, this.nodes ? nr + 5 : 9, 0, Math.PI * 2);
@@ -595,7 +701,7 @@ export class FeatureMap {
         ctx.textBaseline = 'middle';
         const right = sx + off + ctx.measureText(text).width > w - 4;
         ctx.textAlign = right ? 'right' : 'left';
-        ctx.fillStyle = t.amber;
+        ctx.fillStyle = accent;
         ctx.fillText(text, sx + (right ? -off : off), clamp(sy - off + 2, 8, h - 8));
         ctx.textAlign = 'left';
       }
