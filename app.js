@@ -7,7 +7,7 @@ import { buildToneModel, frameOccupancyScale, nearestContributingFrame, nodeRadi
 import { createMicrophoneCapture } from './capture.js';
 import { ScienceLab } from './science.js';
 import {
-  LIMITS, TIMING, BUNDLED_ANALYSIS_URL, BUNDLED_AUDIO_URL, isStaticRuntime, parseAnalysisText, classifyFile,
+  LIMITS, TIMING, BUNDLED_ANALYSIS_URL, BUNDLED_AUDIO_URL, BUNDLED_CREDIT, isStaticRuntime, parseAnalysisText, classifyFile,
   planJsonLoad, compareMedia, defaultTimingMode, timingOffset, timingNotes, pairingMessage,
 } from './viewer.js';
 
@@ -855,6 +855,16 @@ function renderDetails() {
     : 'No events proposed.';
 }
 
+/** Visible credit + license links for the bundled recording (built with DOM nodes; no HTML injection). */
+function creditItem() {
+  const C = BUNDLED_CREDIT, li = document.createElement('li');
+  li.className = 'credit';
+  const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.textContent = text; a.rel = 'noopener noreferrer'; a.target = '_blank'; return a; };
+  li.append(`Recording: “${C.title}” by ${C.recordist}, ${C.species}. `, link(C.sourceUrl, 'Source'), ' · licensed ', link(C.licenseUrl, C.license),
+    ` · changes: ${C.changes}.`);
+  return li;
+}
+
 function renderLimits() {
   const d = state.data;
   const lines = [];
@@ -878,7 +888,8 @@ function renderLimits() {
     li.textContent = l;
     els.limits.append(li);
   }
-  els.limits.hidden = lines.length === 0;
+  if (STATIC && sv.attached === 'bundled') els.limits.append(creditItem());
+  els.limits.hidden = lines.length === 0 && !(STATIC && sv.attached === 'bundled');
 }
 
 /* ----------------------------------------------------- media + time mapping */
@@ -1283,11 +1294,11 @@ function svPairingText() {
 function svPlayingLabel() {
   if (sv.attached === 'none') return 'no recording';
   const m = sv.timing === TIMING.original ? 'original recording timing' : 'decoded analysis audio timing';
-  return sv.attached === 'bundled' ? `bundled synthetic demo (${m})` : `${sv.media ? sv.media.name : 'recording'} (${m})`;
+  return sv.attached === 'bundled' ? `bundled robin field recording (${m})` : `${sv.media ? sv.media.name : 'recording'} (${m})`;
 }
 function svLimitLines() {
   const out = [];
-  if (sv.attached === 'bundled') out.push('Bundled demo: synthetic audio and a precomputed analysis. It is not a real bird recording.');
+  if (sv.attached === 'bundled') out.push('Bundled demo: a real field recording of a robin with a precomputed analysis. Pitch and spectrogram are measurements of that recording; the species is the recordist\'s label.');
   if (sv.attached !== 'none' && state.data) out.push(...timingNotes(state.data.src, sv.timing));
   out.push(...sv.warnings, ...sv.loadWarnings);
   return out;
@@ -1330,7 +1341,7 @@ function svApplyMedia() {
     video.controls = false;
     video.hidden = true;
     els.videoPh.hidden = false;
-    els.videoPh.textContent = 'Synthetic demo audio — not a real bird recording';
+    els.videoPh.textContent = 'Robin birdsong · field recording';
   } else if (d && sv.attached === 'user') {
     state.mediaMode = sv.timing === TIMING.original ? 'source' : 'audio';
     state.mediaOffset = timingOffset(d.src, sv.timing);
@@ -1543,7 +1554,7 @@ function svOpenFiles(files) {
 
 async function svLoadBundled() {
   const tok = ++sv.jsonToken;
-  setStatus('Loading the bundled synthetic demo…');
+  setStatus('Loading the bundled robin recording…');
   try {
     const res = await fetch(BUNDLED_ANALYSIS_URL, { cache: 'no-cache', credentials: 'same-origin' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

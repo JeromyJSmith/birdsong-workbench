@@ -172,6 +172,7 @@ progress.idle { visibility: hidden; }
 }
 .limits li { padding-left: 14px; position: relative; }
 .limits li::before { content: ""; position: absolute; left: 0; top: 0.62em; width: 6px; height: 1px; background: var(--amber); }
+.limits a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
 /* --------------------------------------------------------------- workbench */
 

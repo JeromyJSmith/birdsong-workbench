@@ -22,6 +22,16 @@ export const LIMITS = Object.freeze({
 });
 
 export const BUNDLED_ANALYSIS_URL = './demo/analysis.json';
+/** Credit for the bundled field recording (shown in the page; the species is the recordist's label, not an algorithm's). */
+export const BUNDLED_CREDIT = Object.freeze({
+  title: 'Robin song, Bærum, Norway (3 April 2021)',
+  species: 'Robin (Erithacus rubecula), as labelled by the recordist',
+  recordist: 'Ryan Hodnett',
+  license: 'CC BY-SA 4.0',
+  licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+  sourceUrl: 'https://commons.wikimedia.org/wiki/File:Robin_(Erithacus_rubecula)_song_-_B%C3%A6rum,_Norway_2021-04-03_(02).mp3',
+  changes: 'converted from MP3 to mono 16-bit 44.1 kHz WAV; otherwise unedited',
+});
 export const BUNDLED_AUDIO_URL = './demo/audio.wav';
 
 const SCALAR_KEYS = [
@@ -397,7 +407,7 @@ export function planJsonLoad({ attached = 'none', pending = false } = {}) {
 
 /** Short user-facing message for the media/analysis pairing state. */
 export function pairingMessage({ hasData, hasMedia, bundled = false, name = '' }) {
-  if (hasData && hasMedia) return bundled ? 'Bundled synthetic demo: analysis and audio loaded. Press Play to listen.' : `Analysis and recording${name ? ` (${name})` : ''} are paired. Press Play to listen.`;
+  if (hasData && hasMedia) return bundled ? 'Bundled demo, a real robin field recording: analysis and audio loaded. Press Play to listen.' : `Analysis and recording${name ? ` (${name})` : ''} are paired. Press Play to listen.`;
   if (hasData) return 'Open matching recording to hear sound.';
   if (hasMedia) return 'Recording ready; open matching analysis JSON for plots.';
   return 'Open an analysis JSON export and its recording.';
