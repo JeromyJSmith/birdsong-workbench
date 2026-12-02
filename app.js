@@ -530,9 +530,9 @@ function rebuildMap() {
       labels[k] = { name: String(names[i] ?? `PC${i + 1}`), hi: isNum(ev[i]) ? `${(ev[i] * 100).toFixed(0)}%` : '' };
     });
     const pct = ev.map((v) => (isNum(v) ? (v * 100).toFixed(0) : '?')).join(' / ');
-    els.mapAxes.textContent = `PCA of standardized MFCC + spectral features, ${d.projection.fit_scope || 'this recording'} only; variance ${pct} %. Axes are statistical components (PC1–PC3), not named sound qualities. Positions are not comparable between recordings. Colour = F0 where voiced; size subtly follows how much voiced time the frame's pitch band holds. While playing, a short comet (the last 0.6 s of the recording) traces the actual frames, coloured by pitch; the dim cloud is every frame.`;
+    els.mapAxes.textContent = `PCA of standardized MFCC + spectral features, ${d.projection.fit_scope || 'this recording'} only; variance ${pct} %. Axes are statistical components (PC1–PC3), not named sound qualities. Positions are not comparable between recordings. Colour = F0 where voiced; size subtly follows how much voiced time the frame's pitch band holds. While playing, a glowing point with a fading tracer follows the actual frames over about the last 5 pitch changes (rough grouping, not note detection), coloured by pitch; the dim cloud is every frame.`;
     setMapEmpty(null);
-    map.setData({ ...common, points: d.fr.pca, labels, uniform: true, comet: true });
+    map.setData({ ...common, points: d.fr.pca, labels, uniform: true, comet: true, f0: d.fr.f0_hz });
     aria = 'PCA';
   } else if (mode === 'physical') {
     const rd = rangeOf(d.fr.dominant_hz, true);
@@ -1010,6 +1010,8 @@ video.addEventListener('ended', () => { updatePlayButton(); syncFromMedia(); syn
 video.addEventListener('emptied', syncPulse);
 video.addEventListener('seeked', () => { syncFromMedia(); syncPulse(); });
 document.addEventListener('visibilitychange', syncPulse);
+// any seek, even a tiny forward one while playing, drops the PCA tracer history (the clock-jump rule only catches big jumps)
+video.addEventListener('seeking', () => { if (state.data) map.resetComet(mediaToSource(video.currentTime)); });
 video.addEventListener('timeupdate', () => { if (!state.raf) syncFromMedia(); });
 
 function startLoop() {
@@ -1061,6 +1063,7 @@ function seekUser(t) {
   state.playUntil = null;
   const c = clamp(t, d.T0, d.T1);
   setTime(c);
+  map.resetComet(c);
   seekMedia(c);
 }
 
